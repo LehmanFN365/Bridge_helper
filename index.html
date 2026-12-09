@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A first bridge deal, a play checker, and an opening-bid helper for friends learning with a real deck.">
+<title>First Trick · Bridge coach</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #182b25;
+  --muted: #495f55;
+  --paper: #f5f3ea;
+  --white: #fffefa;
+  --forest: #173f34;
+  --green: #235b49;
+  --pale: #e8eee5;
+  --line: #d4ddd0;
+  --red: #a22840;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 3px solid #a34711; outline-offset: 3px; }
+[hidden] { display: none !important; }
+.wrap { width: min(100% - 32px, 880px); margin-inline: auto; }
+header { background: var(--forest); color: var(--white); padding: 30px 0 25px; border-bottom: 4px solid #c3a76a; }
+.brand { margin: 0 0 8px; font-weight: 700; color: #f1deb0; }
+.brand span { margin-right: 7px; }
+h1, h2, h3, p { margin-top: 0; }
+h1, h2 { font-family: Georgia, serif; font-weight: 600; line-height: 1.12; }
+h1 { font-size: clamp(2.65rem, 8vw, 4.25rem); margin-bottom: 9px; }
+h2 { font-size: clamp(1.85rem, 5vw, 2.4rem); margin-bottom: 9px; }
+h3 { font-size: 1.12rem; margin-bottom: 5px; }
+header p:last-child { margin: 0; color: #e0ede5; }
+main { padding: 20px 0 30px; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+nav button, .secondary, .choices button, .card-button {
+  background: var(--white); color: var(--forest); border: 1px solid var(--line); border-radius: 8px;
+  min-height: 44px; font-weight: 650; padding: 8px 12px;
+}
+nav button[aria-pressed="true"], .choices button[aria-pressed="true"], .card-button[aria-pressed="true"], .primary {
+  background: var(--forest); color: var(--white); border-color: var(--forest);
+}
+.panel { background: var(--white); padding: clamp(16px, 4vw, 32px); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 14px #182b2509; }
+.intro { color: var(--muted); margin-bottom: 18px; }
+.progress { color: var(--green); font-weight: 700; font-size: .875rem; margin-bottom: 7px; }
+.board { display: grid; grid-template: "north north" "west east" "south south"; gap: 8px; margin: 15px 0; padding: 10px; border-radius: 12px; background: var(--pale); }
+.seat { padding: 9px; background: var(--white); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.seat h3 { font-size: .95rem; }
+.seat p { margin: 0; font-size: .92rem; }
+.north { grid-area: north; } .east { grid-area: east; } .south { grid-area: south; } .west { grid-area: west; }
+@media (min-width: 660px) {
+  .board { grid-template: ". north ." "west . east" ". south ." / repeat(3, minmax(0, 1fr)); padding: 15px; }
+}
+.red { color: var(--red); }
+.hand-line { display: block; letter-spacing: .035em; }
+.primary { border: 1px solid var(--forest); border-radius: 8px; min-height: 44px; font-weight: 700; padding: 8px 15px; cursor: pointer; }
+.actions, .choices, .hand-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.actions { margin-top: 17px; }
+fieldset { border: 0; padding: 0; margin: 0 0 17px; min-inline-size: 0; }
+legend { padding: 0; margin-bottom: 7px; font-weight: 700; }
+.result { background: var(--pale); padding: 13px 15px; border-left: 4px solid var(--green); border-radius: 5px; margin: 12px 0 0; }
+.result p:last-child, details p:last-child { margin-bottom: 0; }
+details { margin-top: 16px; }
+summary { cursor: pointer; font-weight: 700; padding-block: 8px; }
+.trick { padding-left: 22px; margin: 15px 0; }
+.trick li { padding-block: 3px; }
+.hand-meta { justify-content: space-between; margin-bottom: 13px; }
+.hand-meta p { margin: 0; font-weight: 700; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 4px; }
+.card-button { padding: 2px; }
+.card-button.red[aria-pressed="false"], .choices button.red[aria-pressed="false"] { color: var(--red); }
+footer { color: var(--muted); padding-bottom: 20px; }
+footer a { color: var(--green); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <p class="brand"><span aria-hidden="true">♠</span> First Trick</p>
+    <h1>Bridge night</h1>
+    <p>A table-side coach for four friends and a deck of cards.</p>
+  </div>
+</header>
+<main class="wrap">
+  <nav aria-label="Bridge coach">
+    <button type="button" aria-controls="guided" aria-pressed="true">First deal</button>
+    <button type="button" aria-controls="play" aria-pressed="false">Check a play</button>
+    <button type="button" aria-controls="bid" aria-pressed="false">Opening bid</button>
+  </nav>
+
+  <section id="guided" class="panel" aria-labelledby="guided-title">
+    <p class="progress" id="step-count"></p>
+    <h2 id="guided-title" tabindex="-1"></h2>
+    <div id="step-body"></div>
+    <div class="actions">
+      <button type="button" class="secondary" id="back">Back</button>
+      <button type="button" class="primary" id="next"></button>
+    </div>
+    <details>
+      <summary>Quick rules</summary>
+      <p><strong>Setup.</strong> Four players sit in two partnerships. North and South are partners, as are East and West. Use all 52 cards and deal 13 to each player.</p>
+      <p><strong>Tricks.</strong> Everyone plays one card clockwise. Follow the suit of the first card if you can. The highest trump played wins. If nobody plays a trump, the highest card of the suit led wins. The winner’s seat leads next.</p>
+      <p><strong>Contracts.</strong> The number is how many tricks declarer's side needs above six. A 2♠ contract needs eight tricks with spades as trump. In notrump, only the suit led can win the trick.</p>
+      <p><strong>Dummy.</strong> After the opening lead, declarer’s partner lays their whole hand face up. Declarer chooses what to play from each of their partnership’s hands on its turn.</p>
+    </details>
+  </section>
+
+  <section id="play" class="panel" aria-labelledby="play-title" hidden>
+    <h2 id="play-title">Can I play this card?</h2>
+    <p class="intro">Check whether a card follows suit. When you lead a new trick, you may choose any card in your hand.</p>
+    <div id="play-choices"></div>
+    <div id="play-result" role="status" aria-atomic="true"></div>
+  </section>
+
+  <section id="bid" class="panel" aria-labelledby="bid-title" hidden>
+    <h2 id="bid-title">What should I open?</h2>
+    <p class="intro">Use this when you’re first to bid or everyone ahead of you has passed. Tap all 13 cards in your hand.</p>
+    <div class="hand-meta">
+      <p id="hand-count" aria-live="polite"></p>
+      <button type="button" class="secondary" id="clear-hand">Clear hand</button>
+    </div>
+    <div id="hand-picker"></div>
+    <div id="bid-result" role="status" aria-atomic="true"></div>
+    <details>
+      <summary>Bidding agreements used here</summary>
+      <p>These are starter guidelines for a simplified Standard American style. Open a five-card major (hearts or spades) on an ordinary opening hand. Use 1NT with 15–17 points and 2NT with 20–21 on a balanced hand without a five-card major in this version. A balanced hand has a 4–3–3–3, 4–4–3–2, or 5–3–3–2 shape. Count an ace as four points, a king as three, a queen as two, and a jack as one.</p>
+    </details>
+  </section>
+</main>
+<footer class="wrap"><a href="https://www.acbl.org/bff/" target="_blank" rel="noopener">More beginner lessons from the ACBL</a></footer>
+
+<script>
+"use strict";
+
+const suits = [
+  { symbol: "♠", name: "Spades", red: false },
+  { symbol: "♥", name: "Hearts", red: true },
+  { symbol: "♦", name: "Diamonds", red: true },
+  { symbol: "♣", name: "Clubs", red: false }
+];
+const ranks = ["A", "K", "Q", "J", "10", "9", "8", "7", "6", "5", "4", "3", "2"];
+const rankNames = { A: "Ace", K: "King", Q: "Queen", J: "Jack" };
+const points = { A: 4, K: 3, Q: 2, J: 1 };
+const deal = [
+  { seat: "North", role: "Dummy", hand: ["Q 10 5", "A 7 4", "K 9 6 3", "9 7 4"] },
+  { seat: "East", role: "Defender", hand: ["7 4 3", "10 6 3 2", "J 5 2", "Q 5 2"] },
+  { seat: "South", role: "Declarer", hand: ["A K J 8 2", "8 5", "A 7 4", "K 8 3"] },
+  { seat: "West", role: "Defender", hand: ["9 6", "K Q J 9", "Q 10 8", "A J 10 6"] }
+];
+
+const setupBoard = deal.map(({ seat, role, hand }) => {
+  const cards = hand.map((cardsInSuit, index) => {
+    const suit = suits[index];
+    return '<span class="hand-line ' + (suit.red ? 'red' : '') + '" aria-label="' +
+      suit.name + ' ' + cardsInSuit + '">' + suit.symbol + ' ' + cardsInSuit + '</span>';
+  }).join("");
+  return '<div class="seat ' + seat.toLowerCase() + '"><h3>' + seat + ' · ' + role +
+    '</h3><p>' + cards + '</p></div>';
+}).join("");
+
+const steps = [
+  {
+    title: "Set up the table",
+    body: '<p>Take out the jokers. Sit clockwise in this order: North, East, South, West. The person across from you is your partner.</p>' +
+      '<div class="board" aria-label="Seating and partnerships">' + deal.map(({ seat }, index) =>
+        '<div class="seat ' + seat.toLowerCase() + '"><h3>' + seat + '</h3><p>Partner: ' +
+        deal[(index + 2) % deal.length].seat + '</p></div>').join("") + '</div>',
+    next: "Lay out the hands"
+  },
+  {
+    title: "Sort the four hands",
+    body: '<p>Use the deck to build the four hands below. Have one person sort and hand them out. Once you have your 13 cards, keep them in your hand. Pass the phone to whoever is guiding the deal.</p>' +
+      '<div class="board" aria-label="Cards for the prepared deal">' + setupBoard + '</div>',
+    next: "Start playing"
+  },
+  {
+    title: "Play the first trick",
+    body: '<p>South is declarer in <strong>2♠</strong>. North–South need <strong>eight tricks</strong>, and spades are trump.</p>' +
+      '<ol class="trick"><li><strong>West</strong> leads the <strong class="red">♥K</strong>.</li>' +
+      '<li><strong>North</strong> turns their entire hand face up as dummy. <strong>South</strong> calls for North’s <strong class="red">♥A</strong>.</li>' +
+      '<li><strong>East</strong> plays the <strong class="red">♥3</strong>.</li>' +
+      '<li><strong>South</strong> plays the <strong class="red">♥5</strong> from their own hand.</li></ol>' +
+      '<p>Who won? Which hand leads next?</p>',
+    next: "Reveal the answer"
+  },
+  {
+    title: "North won the trick",
+    body: '<p>Everyone followed hearts, and North’s ace was highest. <strong>The next lead comes from North’s hand.</strong> Since North is dummy, South chooses which of North’s remaining cards to lead.</p>' +
+      '<div class="result"><h3>Finish the deal</h3><p>Set the four played cards aside. Keep a tally of tricks won by each partnership. North–South have one trick and need seven more. Each new trick starts from the seat that won the last one.</p></div>',
+    next: "Restart the walkthrough"
+  }
+];
+
+const byId = (id) => document.getElementById(id);
+
+document.querySelectorAll("nav button").forEach((button, _, buttons) => {
+  button.addEventListener("click", () => {
+    buttons.forEach((item) => {
+      const selected = item === button;
+      item.setAttribute("aria-pressed", selected);
+      byId(item.getAttribute("aria-controls")).hidden = !selected;
+    });
+  });
+});
+
+let step = 0;
+function showStep(moveFocus = false) {
+  const current = steps[step];
+  byId("step-count").textContent = "Step " + (step + 1) + " of " + steps.length;
+  byId("guided-title").textContent = current.title;
+  byId("step-body").innerHTML = current.body;
+  byId("next").textContent = current.next;
+  byId("back").hidden = step === 0;
+  if (moveFocus) byId("guided-title").focus();
+}
+byId("back").addEventListener("click", () => { step -= 1; showStep(true); });
+byId("next").addEventListener("click", () => { step = (step + 1) % steps.length; showStep(true); });
+showStep();
+
+function choiceGroup(id, prompt, options, onChange) {
+  const group = document.createElement("fieldset");
+  group.id = id;
+  const legend = document.createElement("legend");
+  legend.textContent = prompt;
+  const buttons = document.createElement("div");
+  buttons.className = "choices";
+  for (const option of options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = option.label;
+    if (option.red) button.classList.add("red");
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => {
+      clearChoices(group);
+      button.setAttribute("aria-pressed", "true");
+      onChange(option.value);
+    });
+    buttons.append(button);
+  }
+  group.append(legend, buttons);
+  return group;
+}
+
+function clearChoices(group) {
+  group.querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", "false"));
+}
+
+function showResult(container, title, message) {
+  const result = document.createElement("div");
+  result.className = "result";
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  const body = document.createElement("p");
+  body.textContent = message;
+  result.append(heading, body);
+  container.replaceChildren(result);
+}
+
+const suitChoices = suits.map((suit, index) => ({ label: suit.symbol + " " + suit.name, value: index, red: suit.red }));
+let ledSuit = null;
+let playedSuit = null;
+let canFollow = null;
+const proposed = choiceGroup("proposed", "What suit do you want to play?", suitChoices, (value) => {
+  playedSuit = value;
+  canFollow = null;
+  clearChoices(follow);
+  showPlay();
+});
+const follow = choiceGroup("follow", "Do you still have any cards in the suit led?", [
+  { label: "Yes", value: true }, { label: "No", value: false }
+], (value) => {
+  canFollow = value;
+  showPlay();
+});
+const lead = choiceGroup("lead", "Which suit was led?", suitChoices, (value) => {
+  ledSuit = value;
+  playedSuit = null;
+  canFollow = null;
+  clearChoices(proposed);
+  clearChoices(follow);
+  showPlay();
+});
+byId("play-choices").append(lead, proposed, follow);
+
+function showPlay() {
+  proposed.hidden = ledSuit === null;
+  const offSuit = playedSuit !== null && playedSuit !== ledSuit;
+  follow.hidden = !offSuit;
+  const result = byId("play-result");
+  if (playedSuit === null || (offSuit && canFollow === null)) {
+    result.replaceChildren();
+    return;
+  }
+  const suit = suits[ledSuit].name.toLowerCase();
+  if (!offSuit) {
+    showResult(result, "Yes, you can play it.", "You’re following the suit led. You may play any " +
+      suit.slice(0, -1) + " from your hand.");
+  } else if (canFollow) {
+    showResult(result, "You must follow suit.", "You still have " + suit + ", so choose one of those cards.");
+  } else {
+    showResult(result, "Yes, you can play it.", "You’re out of " + suit +
+      ", so you can play any card in your hand, including a trump if there is one.");
+  }
+}
+showPlay();
+
+function openingBid(suitLengths, highCardPoints) {
+  const shape = [...suitLengths].sort((a, b) => b - a).join("");
+  const balanced = ["4333", "4432", "5332"].includes(shape);
+  if (highCardPoints < 12) {
+    return ["Usually pass", "With fewer than 12 high-card points, passing is a good beginner default. Very distributional hands can have other options."];
+  }
+  if (highCardPoints >= 22) {
+    return ["A very strong hand", "In Standard American, 2♣ is a conventional strong opening. Agree on what it means with partner before using it."];
+  }
+  const spades = suitLengths[0];
+  const hearts = suitLengths[1];
+  const longMajor = Math.max(spades, hearts) >= 5;
+  if (balanced && !longMajor && highCardPoints >= 15 && highCardPoints <= 17) {
+    return ["Open 1NT", "You have a balanced hand in your group’s 15–17 point range."];
+  }
+  if (balanced && !longMajor && highCardPoints >= 20) {
+    return ["Open 2NT", "You have a balanced hand in your group’s 20–21 point range."];
+  }
+  if (longMajor && Math.max(spades, hearts) === Math.max(...suitLengths)) {
+    const major = spades >= hearts ? suits[0] : suits[1];
+    return ["Open 1" + major.symbol, "You have an opening hand and a longest suit of at least five " +
+      major.name.toLowerCase() + ". With equally long five-card (or longer) majors, start with spades."];
+  }
+  const diamonds = suitLengths[2];
+  const clubs = suitLengths[3];
+  const minor = diamonds > clubs || (diamonds === clubs && diamonds >= 4) ? suits[2] : suits[3];
+  return ["Open 1" + minor.symbol, longMajor
+    ? "Your minor suit is longer than your five-card major. Start with the longer suit."
+    : "You have an opening hand without a five-card major. Start with your longer minor. With two three-card minors, open clubs. With equally long minors of four cards or more, open diamonds."];
+}
+
+const selectedCards = new Set();
+const cardButtons = [];
+const picker = byId("hand-picker");
+for (const [suitIndex, suit] of suits.entries()) {
+  const group = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.className = suit.red ? "red" : "";
+  legend.textContent = suit.symbol + " " + suit.name;
+  const grid = document.createElement("div");
+  grid.className = "card-grid";
+  for (const rank of ranks) {
+    const card = { suitIndex, rank };
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "card-button" + (suit.red ? " red" : "");
+    button.textContent = rank;
+    button.setAttribute("aria-label", (rankNames[rank] || rank) + " of " + suit.name);
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => {
+      if (selectedCards.has(card)) {
+        selectedCards.delete(card);
+      } else if (selectedCards.size < 13) {
+        selectedCards.add(card);
+      } else {
+        byId("hand-count").textContent = "13 of 13 cards. Tap a selected card to swap it.";
+        return;
+      }
+      button.setAttribute("aria-pressed", selectedCards.has(card));
+      showHand();
+    });
+    cardButtons.push(button);
+    grid.append(button);
+  }
+  group.append(legend, grid);
+  picker.append(group);
+}
+function showHand() {
+  byId("hand-count").textContent = selectedCards.size + " of 13 cards";
+  const result = byId("bid-result");
+  if (selectedCards.size !== 13) {
+    result.replaceChildren();
+    return;
+  }
+  const lengths = [0, 0, 0, 0];
+  let highCardPoints = 0;
+  for (const card of selectedCards) {
+    lengths[card.suitIndex] += 1;
+    highCardPoints += points[card.rank] || 0;
+  }
+  const [title, explanation] = openingBid(lengths, highCardPoints);
+  const summary = highCardPoints + " high-card points · " +
+    lengths.map((length, index) => suits[index].symbol + length).join(" ");
+  showResult(result, title, summary + ". " + explanation);
+}
+byId("clear-hand").addEventListener("click", () => {
+  selectedCards.clear();
+  cardButtons.forEach((button) => button.setAttribute("aria-pressed", "false"));
+  showHand();
+});
+showHand();
+</script>
+</body>
+</html>
